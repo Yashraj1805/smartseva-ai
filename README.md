@@ -55,6 +55,8 @@ RECEIVED → DOCUMENT_VERIFICATION → REVIEW → FINAL_DECISION → (APPROVED |
 
 All of the above transition rules are enforced **server-side** (`backend/src/modules/workflow/service.ts`), inside a database transaction together with the history/audit write, so status and history can never become inconsistent.
 
+**Concurrency safety:** every transition and decision re-checks the application's current state with a conditional `updateMany` *inside* the same transaction (not just the read taken before it started), so two concurrent requests racing against the same application resolve to one winner and one clean `409 Conflict` — never two silent, conflicting writes. A decision additionally has a database-level backstop: `Decision.applicationId` carries a `@@unique` constraint (migration `20261210000000_decision_unique_per_application`), so it is physically impossible for two `Decision` rows to exist for the same application, independent of the application-level guard above.
+
 ## 4. AI Functionality and Why It Helps
 
 Officers spend real time re-reading long applications, cross-checking documents by hand, and writing review notes from scratch. The AI Assistance panel (visible per-application, only to the assigned officer or an admin) offers five narrowly-scoped features:
@@ -66,6 +68,8 @@ Officers spend real time re-reading long applications, cross-checking documents 
 5. **Decision Note Draft** — a neutral starting point for the officer's own write-up. It explicitly never states or implies an approval/rejection.
 
 Why this is worth doing: it turns "re-read everything from scratch" into "review a short summary, confirm/refute two or three flagged items" — a plausible, if unmeasured, reduction in the time spent preparing a decision. See §11 for how that claim could actually be measured.
+
+**Language:** every one of the five features respects the officer's current UI language. The frontend sends the active i18next language (`en` or `hi`) with each generation request; the backend validates it, forwards it into the Gemini prompt (an explicit instruction to respond in Hindi/Devanagari or English), and the mock fallback provider returns fully-translated Hindi strings of its own (not just English with a Hindi label) when `language: "hi"` is requested. A missing or malformed language value defaults safely to English rather than rejecting the request.
 
 ## 5. Human-in-the-Loop Decision Design
 
@@ -121,19 +125,20 @@ All endpoints are prefixed `/api`. Protected endpoints require `Authorization: B
 | `GET /auth/me` | any | Current user profile. |
 | `POST /auth/logout` | any | Records a `LOGOUT` audit entry. |
 | `GET /applications` | any | Paginated, filterable, **scoped by role** (Admin: all, Supervisor: own jurisdiction, Officer: assigned-to-them only). |
-| `POST /applications` | any | Officers auto-assign themselves; only Admin/Supervisor may hand it to someone else. |
+| `POST /applications` | any | Officers auto-assign themselves; only Admin/Supervisor may hand it to someone else, and only to an active officer in the same jurisdiction as the application. |
 | `GET /applications/:id` | any (scoped) | 403 if outside your scope. |
-| `PATCH /applications/:id` | assigned officer or admin | Reassignment is Admin/Supervisor-only. |
+| `PATCH /applications/:id` | assigned officer or admin | Reassignment is Admin/Supervisor-only, scoped to the Supervisor's own jurisdiction, and the target officer must be in the application's jurisdiction. |
 | `GET/POST /applications/:id/documents`, `PATCH /applications/:id/documents/:documentId` | assigned officer or admin | Add/verify/reject document metadata. |
 | `GET /workflow-stages` | any | Stage config + document checklist, used by the UI. |
-| `POST /applications/:id/transition` | assigned officer or admin | `{ action: "ADVANCE" \| "RETURN", reason? }`. Enforces stage order and the document checklist. |
-| `POST /applications/:id/decision` | assigned officer or admin | `{ outcome: "APPROVED" \| "REJECTED", reason?, usedAiDraft? }`. Only valid at Final Decision; reason required to reject. |
-| `POST /applications/:id/ai/{summary,document-check,inconsistency,review,decision-draft}` | assigned officer or admin | Runs Gemini (or mock on failure/absence); stores the result as an `AISuggestion`. |
-| `GET /applications/:id/ai`, `PATCH /applications/:id/ai/:id/review` | as above | List / mark-reviewed. |
+| `POST /applications/:id/transition` | assigned officer or admin | `{ action: "ADVANCE" \| "RETURN", reason? }`. Enforces stage order and the document checklist; conditional-update guard returns `409` on a concurrent-modification race (see §3/§9). |
+| `POST /applications/:id/decision` | assigned officer or admin | `{ outcome: "APPROVED" \| "REJECTED", reason?, usedAiDraft? }`. Only valid at Final Decision; reason required to reject; `409` (not `500`) on a second decision, enforced at the DB level by a unique constraint (see §3/§9). |
+| `POST /applications/:id/ai/{summary,document-check,inconsistency,review,decision-draft}` | assigned officer or admin | `{ language?: "en" \| "hi" }`. Runs Gemini (or mock on failure/absence) in the requested language; stores the result as an `AISuggestion`. |
+| `GET /applications/:id/ai` | view-scoped (assigned officer, same-jurisdiction supervisor, or admin) | List suggestions. |
+| `PATCH /applications/:id/ai/:id/review` | assigned officer or admin | Mark a suggestion reviewed. |
 | `GET /applications/:id/history` | any (scoped) | Read-only activity timeline. |
 | `GET /audit-logs` | **Admin only** | System-wide audit trail, paginated/filterable. |
 | `GET /dashboard/overview` | any | Role-scoped counts, stage breakdown, priority queue, recent activity. |
-| `GET/POST /users`, `PATCH /users/:id` | Admin (list: Admin+Supervisor) | Officer/user management. |
+| `GET/POST /users`, `PATCH /users/:id` | Admin (list: Admin+Supervisor) | Officer/user management; `POST` returns `409` (not `500`) for a duplicate email, including a concurrent-signup race, via a DB-level unique-constraint catch. |
 
 Every request body is validated with Zod before it touches the database; failures return `400` with field-level messages.
 
@@ -146,6 +151,8 @@ Every request body is validated with Zod before it touches the database; failure
 - CORS is restricted to the configured frontend origin(s).
 - No API keys are ever sent to the frontend; the Gemini key lives only in backend environment variables and is called from the backend.
 - No real citizen data is used anywhere in this repository; all seed data is fictional.
+- **Seed-script safety guard**: `backend/prisma/seed.ts` deletes every row in every table before inserting demo data — correct for a disposable demo database, catastrophic against a real one. It now refuses to run when `NODE_ENV=production` unless the operator explicitly sets `SEED_CONFIRM=DELETE_ALL_DATA`, so an accidental `npm run seed` against a production deployment fails loudly instead of wiping real data. (Verified by actually running it with `NODE_ENV=production` — refused — then again with the confirmation flag set — proceeded.)
+- **Document metadata, never authenticity.** This system never claims to have verified that an uploaded document is genuine — it only has filename/type/status metadata, never the actual file bytes (see §16). Every AI prompt and every mock-provider output says this explicitly ("AI cannot confirm document authenticity"), and the document add/verify UI copy itself notes that no real file is stored.
 
 ## 10. How Impact Could Be Measured
 
@@ -187,7 +194,10 @@ docker run -d --name smartseva-postgres -e POSTGRES_PASSWORD=postgres -e POSTGRE
 ```
 then set `DATABASE_URL="postgresql://postgres:postgres@localhost:5432/smartseva?schema=public"` in `backend/.env`.
 
-Backend tests: `cd backend && npm test` (31 tests, no database required — see §13).
+Backend tests: `cd backend && npm test` (35 tests, no database required — see §14).
+Frontend tests: `cd frontend && npm test` (17 tests, jsdom — see §14).
+
+**Re-seeding an existing database:** `npm run seed` refuses to run if `NODE_ENV=production` (see §9); for local/demo use leave `NODE_ENV` unset or `development` and it behaves exactly as before.
 
 ## 12. Environment Variables
 
@@ -201,6 +211,8 @@ Backend tests: `cd backend && npm test` (31 tests, no database required — see 
 | `CORS_ORIGIN` | yes | Comma-separated list of allowed frontend origins. |
 | `GEMINI_API_KEY` | no | Leave empty to run entirely on the mock AI provider. |
 | `GEMINI_MODEL` | no (default `gemini-1.5-flash`) | |
+| `NODE_ENV` | no | Set to `production` in real deployments. When set, `npm run seed` refuses to run (it deletes all data) unless `SEED_CONFIRM=DELETE_ALL_DATA` is also set. |
+| `SEED_CONFIRM` | no | Set to exactly `DELETE_ALL_DATA` to explicitly allow `npm run seed` to run with `NODE_ENV=production`. Never set this against a database holding real data. |
 
 **frontend/.env**
 
@@ -220,19 +232,36 @@ Seeded by `backend/prisma/seed.ts` — fictional people, not real officials.
 
 (Two more officer accounts exist from the seed — `amit.kumar@smartseva.gov.in` and `suman.yadav@smartseva.gov.in` — same `Officer@123` password.)
 
+**These are demo-only credentials and must never be reused in a real deployment.** Before any non-demo deployment: (1) do not run `npm run seed` against the production database (it refuses to run under `NODE_ENV=production` unless explicitly overridden — see §1/§9/§12), (2) create real Admin/Supervisor/Officer accounts with strong, unique passwords via `POST /api/users` instead, and (3) rotate `JWT_SECRET` to a long random value distinct from the one in `.env.example`.
+
 ## 14. Testing
 
-Backend (`backend/tests/`, Vitest, **31 tests, all passing**, no live database required — Prisma is mocked):
+Backend (`backend/tests/`, Vitest, **35 tests, all passing**, no live database required — Prisma is mocked):
 - `rbac.test.ts` — role-based scoping and view/act permission rules.
 - `auth-integration.test.ts` — authentication (401 for no/invalid token) and role permission enforcement (403 for Officer hitting an Admin-only route), via Fastify's `.inject()`.
 - `applications.service.test.ts` — application creation, application-number generation, history recording.
-- `workflow.service.test.ts` — every transition rule: checklist gating, invalid transitions, return-for-correction, decision-stage gating, and refusing a second decision.
+- `workflow.service.test.ts` — every transition rule (checklist gating, invalid transitions, return-for-correction, decision-stage gating, refusing a second decision) **plus two added-in-this-pass race-condition tests**: a `RETURN`/`ADVANCE` whose conditional `updateMany` guard matches zero rows (simulating a concurrent change) raises a `WorkflowError`, and the same for a concurrent decision.
 - `audit.test.ts` — confirms one workflow event writes to **both** `ApplicationHistory` and `AuditLog` in the same call.
-- `ai-fallback.test.ts` — Gemini success path, Gemini-failure-falls-back-to-mock path, Gemini-not-configured path, and that the mock provider's output never contains a decision outcome.
+- `ai-fallback.test.ts` — Gemini success path, Gemini-failure-falls-back-to-mock path, Gemini-not-configured path, that the mock provider's output never contains a decision outcome, **and two added-in-this-pass language tests**: `mockProvider` with `language: "hi"` returns Devanagari text (asserted via a Unicode-range regex, not just "not English"), and `language: "en"` stays in English.
 
 Run with `cd backend && npm test`.
 
-**What was actually verified, and how:** beyond the automated suite above, the full application was run locally end-to-end (Docker Postgres + the real backend + the real frontend) and driven with Playwright in a real headless browser: logging in as each of the three roles; the complete dashboard, applications list/filter/search, application detail (all four tabs), new-application form, officer management, reports, audit log, and settings/language-toggle screens; a full live workflow cycle (blocked advance → verify all documents → advance → advance → approve) with live screenshots at each step; and confirming an Officer is redirected away from `/officers` and `/audit-log`. Zero browser console errors were observed during this run. The frontend does not currently have its own automated test suite (e.g. Vitest + Testing Library component tests) — the live end-to-end pass above is what stands in for it in this submission; adding one is listed in §16.
+Frontend (`frontend/src/**/*.test.ts(x)`, Vitest + `@testing-library/react` + jsdom, **17 tests, all passing** — added in this hardening pass; there was no frontend automated test suite before it):
+- `lib/api.test.ts` — `workflowErrorTranslationKey` (maps 403/409/other-409/non-axios-error cases) and `extractErrorMessage` (string message, Zod field-error object, unrecognized-shape fallback), the two pure functions behind every workflow-error message shown in the UI.
+- `components/Badges.test.tsx` — `StatusBadge`/`PriorityBadge`/`StageBadge`/`DocStatusBadge` render the correct Hindi label (the default UI language) for a representative value of each.
+- `components/ProtectedRoute.test.tsx` — the role-gating route guard: shows a loading state instead of redirecting prematurely, redirects an unauthenticated user to `/login`, lets an allowed role through, redirects a logged-in-but-disallowed role to `/dashboard` (not `/login`), and lets any authenticated role through when no `roles` restriction is given.
+
+Run with `cd frontend && npm test`. Config: `frontend/vite.config.ts` (`test.environment: 'jsdom'`, `test.globals: true`), setup file `frontend/src/test/setup.ts` (imports `@testing-library/jest-dom`).
+
+**What was actually verified in this hardening pass, and how** (live run, not just unit tests — all of the following was executed against a real PostgreSQL 16 instance in Docker, the real Fastify backend, and the real Vite-served frontend, in this session):
+- `npx prisma validate` and a real `prisma migrate deploy` of the new `Decision.applicationId` unique-constraint migration against a live database — applied cleanly, no data loss (the seed data at the time had no duplicate decisions to violate it).
+- `npm run seed` with `NODE_ENV=production` and no override → **refused**, printed the expected message, exit without touching data; re-run with `NODE_ENV=production SEED_CONFIRM=DELETE_ALL_DATA` → **proceeded** normally.
+- A 28-assertion live HTTP script (Python, `requests`, against the running backend) covering: login for all 5 demo accounts plus a rejected wrong-password attempt; `POST .../ai/summary` with `language: "hi"` returning a summary and disclaimer containing Devanagari characters (checked with a Unicode-range test, not a substring guess) and with `language: "en"` staying in English with the `DEMO MODE` disclaimer, and an omitted language defaulting cleanly to a `200`, not a `400`; approving a `FINAL_DECISION`-stage application then immediately attempting a second decision on it → **`409`, not `500`**; attempting a decision on an application that was already decided before the test ran → `409`; `GET .../ai` by an officer with no relationship to the application → `403`, by the assigned officer → `200`; `PATCH .../ai/:id/review` by an unrelated officer → `403`, by the assigned officer → `200`; creating an application with `assignedOfficerId` pointing at an officer in a different jurisdiction → `400`; a Supervisor attempting to reassign an application outside their own jurisdiction → `403`; reassigning an existing application to an officer in a different jurisdiction → `400`; creating a user with an email that already exists → `409` (not an unhandled `500`), while a genuinely new email still succeeds with `201`.
+- A Playwright (headless Chromium) pass: logged in as the Officer `priya.singh@smartseva.gov.in`, opened an application, opened the AI Assistance tab, clicked "सारांश बनाएँ" (Generate Summary), and confirmed via a full-page screenshot that the newly generated suggestion renders entirely in Hindi/Devanagari in the live UI — summary, key facts, and disclaimer — while an older, previously-generated English suggestion on the same page correctly remains in English (demonstrating the language choice is per-request, not a retroactive UI-only translation).
+- The database was re-seeded with `npm run seed` after this verification run so the repository's demo dataset is left in its normal, pristine state (not the post-test-decisions state).
+- Backend `npm run build` (`tsc -p tsconfig.json`) and frontend `npm run build` (`tsc -b && vite build`) both completed with zero errors after all changes in this pass.
+
+Beyond this pass, the broader multi-role UI walkthrough (dashboard, applications list/filter/search, all four detail tabs, new-application form, officer management, reports, audit log, settings/language toggle, and role-based redirects for `/officers` and `/audit-log`) was verified live in an earlier session of this same work, before this hardening pass began; it was not re-run screen-by-screen in this pass, since the pass's targeted Playwright check above re-confirms the specific screens its own changes touched (login, application detail, AI Assistance tab).
 
 ## 15. Deployment
 
@@ -246,12 +275,13 @@ To deploy it yourself:
 
 ## 16. Known Limitations and Future Improvements
 
-- **Document uploads are metadata-only.** No real file storage (e.g. S3) is wired up; this was a deliberate scope decision for a demo, but a real deployment would need one, plus virus scanning and access-controlled retrieval.
-- **No frontend automated test suite yet** (see §14) — the UI was verified via a live Playwright pass rather than a committed test file.
+- **Document uploads are metadata-only, by design — this was not changed in the hardening pass.** There is no real file storage (e.g. S3), no actual file bytes are ever received or stored, and the system **never claims to have verified a document's authenticity** from this metadata — every AI prompt, the mock provider's output, and the "Add Document" form's own label state this explicitly. A real deployment would need real file storage, size/type validation at upload time, virus scanning, and access-controlled retrieval — none of which exists here, and none of which should be inferred from the current metadata-only document records.
+- **Frontend automated tests now exist (17, added in this pass — see §14), but coverage is partial.** They cover the pure error-mapping helpers, role-gating route guard, and badge rendering — not yet the data-fetching feature components (`OverviewTab`, `DocumentsTab`, `AIAssistanceTab`, the applications list/filters) or the forms, which would need API mocking (e.g. MSW) to test well. The live Playwright pass (§14) continues to cover more of the actual user flows than the unit-test suite does.
 - **Research in §2 is secondary-source only.** A real deployment should be validated directly against the UP Revenue Department / e-District UP team before being used for anything beyond demonstration.
 - **No email/SMS notifications** to applicants about stage changes — out of scope for this assessment but a natural next feature.
 - **Pagination-based aggregation on the Reports page** fetches up to 100 applications and aggregates client-side; a production version should aggregate in the database for large datasets.
-- **Single-language AI prompts** (English only, regardless of UI language) — Gemini could be prompted to produce Hindi output directly for Hindi-preferring officers.
+- **Gemini-path language instruction is prompt-based, not schema-enforced.** The mock provider's Hindi output is fully deterministic and tested (§14), but the live Gemini path relies on an instruction inside the prompt ("respond in Hindi/Devanagari") rather than a hard constraint — a real deployment using a live Gemini key should spot-check this periodically, since an LLM can occasionally disregard a prompt instruction.
+- **The seed-safety guard (§1/§9) checks `NODE_ENV` and an explicit confirmation flag; it does not inspect `DATABASE_URL` itself.** It cannot distinguish "a disposable staging database that happens to not set `NODE_ENV=production`" from "a real database someone forgot to configure `NODE_ENV` for." Treat the guard as a safety net against the common mistake (deploying with `NODE_ENV=production` and reflexively running the seed script), not as a substitute for never pointing this script at a database with real data.
 - Per the user's own direction for this kind of project, more AI features (e.g. anomaly detection across an officer's whole caseload, not just one application) are a natural, explicitly-welcomed direction for future iteration rather than a one-off polish pass.
 
 ---

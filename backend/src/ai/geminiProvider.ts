@@ -11,6 +11,7 @@ import type {
   AIDecisionDraftResult,
   AIDocumentCheckResult,
   AIInconsistencyResult,
+  AILanguage,
   AIProvider,
   AIReviewResult,
   AISummaryResult,
@@ -42,28 +43,29 @@ async function callGemini(prompt: string): Promise<unknown> {
 export const geminiProvider: AIProvider = {
   name: 'gemini',
 
-  async summarize(application: ApplicationSnapshot): Promise<AISummaryResult> {
-    return callGemini(summaryPrompt(application)) as Promise<AISummaryResult>;
+  async summarize(application: ApplicationSnapshot, language: AILanguage): Promise<AISummaryResult> {
+    return callGemini(summaryPrompt(application, language)) as Promise<AISummaryResult>;
   },
 
   async checkDocuments(
     application: ApplicationSnapshot,
     documents: DocumentSnapshot[],
     requiredDocumentTypes: string[],
+    language: AILanguage,
   ): Promise<AIDocumentCheckResult> {
-    return callGemini(documentCheckPrompt(application, documents, requiredDocumentTypes)) as Promise<AIDocumentCheckResult>;
+    return callGemini(documentCheckPrompt(application, documents, requiredDocumentTypes, language)) as Promise<AIDocumentCheckResult>;
   },
 
-  async detectInconsistencies(application: ApplicationSnapshot): Promise<AIInconsistencyResult> {
-    return callGemini(inconsistencyPrompt(application)) as Promise<AIInconsistencyResult>;
+  async detectInconsistencies(application: ApplicationSnapshot, language: AILanguage): Promise<AIInconsistencyResult> {
+    return callGemini(inconsistencyPrompt(application, language)) as Promise<AIInconsistencyResult>;
   },
 
-  async reviewAssist(application: ApplicationSnapshot, documents: DocumentSnapshot[]): Promise<AIReviewResult> {
-    return callGemini(reviewAssistPrompt(application, documents)) as Promise<AIReviewResult>;
+  async reviewAssist(application: ApplicationSnapshot, documents: DocumentSnapshot[], language: AILanguage): Promise<AIReviewResult> {
+    return callGemini(reviewAssistPrompt(application, documents, language)) as Promise<AIReviewResult>;
   },
 
-  async draftDecision(application: ApplicationSnapshot, reviewNote?: string): Promise<AIDecisionDraftResult> {
-    return callGemini(decisionDraftPrompt(application, reviewNote)) as Promise<AIDecisionDraftResult>;
+  async draftDecision(application: ApplicationSnapshot, reviewNote: string | undefined, language: AILanguage): Promise<AIDecisionDraftResult> {
+    return callGemini(decisionDraftPrompt(application, reviewNote, language)) as Promise<AIDecisionDraftResult>;
   },
 };
 

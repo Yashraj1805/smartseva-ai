@@ -1,4 +1,4 @@
-import type { ApplicationStage } from '@prisma/client';
+import { Prisma, type ApplicationStage } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { recordApplicationEvent } from '../../lib/audit.js';
 
@@ -56,10 +56,20 @@ export async function transitionApplication(
       throw new WorkflowError('An application can only be returned during Document Verification or Review.', 400);
     }
     return prisma.$transaction(async (tx) => {
-      const updated = await tx.application.update({
-        where: { id: applicationId },
+      // Re-check the current state inside the transaction (not just the read
+      // taken before it started) so a concurrent decision or transition on
+      // the same application cannot be silently overwritten by this write.
+      const guard = await tx.application.updateMany({
+        where: { id: applicationId, stage: application.stage, status: { notIn: ['APPROVED', 'REJECTED'] } },
         data: { status: 'RETURNED', stage: 'DOCUMENT_VERIFICATION', returnReason: reason },
       });
+      if (guard.count === 0) {
+        throw new WorkflowError(
+          'This application was changed by another action just before this request completed. Please refresh and try again.',
+          409,
+        );
+      }
+      const updated = await tx.application.findUniqueOrThrow({ where: { id: applicationId } });
       await recordApplicationEvent(tx, {
         applicationId,
         userId,
@@ -85,10 +95,17 @@ export async function transitionApplication(
   }
 
   return prisma.$transaction(async (tx) => {
-    const updated = await tx.application.update({
-      where: { id: applicationId },
+    const guard = await tx.application.updateMany({
+      where: { id: applicationId, stage: application.stage, status: { notIn: ['APPROVED', 'REJECTED'] } },
       data: { stage: target, status: 'PENDING', returnReason: null },
     });
+    if (guard.count === 0) {
+      throw new WorkflowError(
+        'This application was changed by another action just before this request completed. Please refresh and try again.',
+        409,
+      );
+    }
+    const updated = await tx.application.findUniqueOrThrow({ where: { id: applicationId } });
     await recordApplicationEvent(tx, {
       applicationId,
       userId,
@@ -117,17 +134,37 @@ export async function decideApplication(
   }
 
   return prisma.$transaction(async (tx) => {
-    const decision = await tx.decision.create({
-      data: { applicationId, decidedById: userId, outcome, reason, usedAiDraft },
-    });
-    const updated = await tx.application.update({
-      where: { id: applicationId },
+    // Conditional update guards against a second, concurrent decision
+    // request racing past the pre-transaction read above: only one
+    // concurrent transaction can match status: notIn [APPROVED, REJECTED].
+    const guard = await tx.application.updateMany({
+      where: { id: applicationId, status: { notIn: ['APPROVED', 'REJECTED'] } },
       data: {
         status: outcome,
         decidedAt: new Date(),
         rejectReason: outcome === 'REJECTED' ? reason : null,
       },
     });
+    if (guard.count === 0) {
+      throw new WorkflowError('This application has already received a final decision.', 409);
+    }
+
+    // The @@unique([applicationId]) constraint on Decision is the
+    // authoritative, DB-level backstop: even if the guard above were ever
+    // bypassed, a second decision row for the same application cannot exist.
+    let decision;
+    try {
+      decision = await tx.decision.create({
+        data: { applicationId, decidedById: userId, outcome, reason, usedAiDraft },
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new WorkflowError('This application has already received a final decision.', 409);
+      }
+      throw err;
+    }
+
+    const updated = await tx.application.findUniqueOrThrow({ where: { id: applicationId } });
     await recordApplicationEvent(tx, {
       applicationId,
       userId,

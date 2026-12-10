@@ -127,7 +127,7 @@ function SuggestionContent({ type, content }: { type: AISuggestionRecord['type']
 }
 
 export function AIAssistanceTab({ application, canAct }: { application: ApplicationDetail; canAct: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
 
@@ -137,7 +137,7 @@ export function AIAssistanceTab({ application, canAct }: { application: Applicat
   });
 
   const generate = useMutation({
-    mutationFn: (endpoint: Endpoint) => api.post(`/api/applications/${application.id}/ai/${endpoint}`, {}),
+    mutationFn: (endpoint: Endpoint) => api.post(`/api/applications/${application.id}/ai/${endpoint}`, { language: i18n.language }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['ai-suggestions', application.id] }),
     onError: (err) => setError(extractErrorMessage(err, t('common.error'))),
   });

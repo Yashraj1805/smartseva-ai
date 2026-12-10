@@ -22,7 +22,7 @@ describe('runAI fallback behaviour', () => {
   it('uses Gemini when configured and the call succeeds', async () => {
     geminiMock.geminiProvider.summarize.mockResolvedValue({ summary: 'from gemini', keyFacts: [], disclaimer: '' });
 
-    const { data, isMock } = await runAI((provider) => provider.summarize({} as any));
+    const { data, isMock } = await runAI((provider) => provider.summarize({} as any, 'en'));
 
     expect(isMock).toBe(false);
     expect((data as any).summary).toBe('from gemini');
@@ -44,7 +44,7 @@ describe('runAI fallback behaviour', () => {
       priority: 'NORMAL',
       stage: 'REVIEW',
       status: 'PENDING',
-    }));
+    }, 'en'));
 
     expect(isMock).toBe(true);
     expect((data as any).disclaimer).toContain('DEMO MODE');
@@ -53,7 +53,7 @@ describe('runAI fallback behaviour', () => {
   it('goes straight to the mock provider when Gemini is not configured, without calling it', async () => {
     geminiMock.isGeminiConfigured = false;
 
-    const { isMock } = await runAI((provider) => provider.summarize({} as any));
+    const { isMock } = await runAI((provider) => provider.summarize({} as any, 'en'));
 
     expect(isMock).toBe(true);
     expect(geminiMock.geminiProvider.summarize).not.toHaveBeenCalled();
@@ -61,24 +61,47 @@ describe('runAI fallback behaviour', () => {
 });
 
 describe('mockProvider output contract', () => {
+  const sampleApplication = {
+    applicationNumber: 'INC-UP-2026-000002',
+    applicantName: 'Another Applicant',
+    fatherOrHusbandName: 'Father Name',
+    address: 'Address',
+    jurisdiction: 'Lucknow Sadar Tehsil',
+    purpose: 'OTHER',
+    occupation: 'Farmer',
+    declaredAnnualIncome: '50000',
+    familyMemberCount: 2,
+    priority: 'NORMAL',
+    stage: 'FINAL_DECISION',
+    status: 'PENDING',
+  } as const;
+
   it('never includes a decision outcome and always marks itself as a demo suggestion', async () => {
-    const result = await mockProvider.draftDecision({
-      applicationNumber: 'INC-UP-2026-000002',
-      applicantName: 'Another Applicant',
-      fatherOrHusbandName: 'Father Name',
-      address: 'Address',
-      jurisdiction: 'Lucknow Sadar Tehsil',
-      purpose: 'OTHER',
-      occupation: 'Farmer',
-      declaredAnnualIncome: '50000',
-      familyMemberCount: 2,
-      priority: 'NORMAL',
-      stage: 'FINAL_DECISION',
-      status: 'PENDING',
-    });
+    const result = await mockProvider.draftDecision(sampleApplication, undefined, 'en');
 
     expect(result).not.toHaveProperty('outcome');
     expect(result).not.toHaveProperty('status');
+    expect(result.disclaimer).toContain('DEMO MODE');
+  });
+
+  it('respects language="hi" and returns Devanagari text, not English', async () => {
+    const result = await mockProvider.draftDecision(sampleApplication, undefined, 'hi');
+
+    expect(result.draftNote).toMatch(/[ऀ-ॿ]/);
+    expect(result.disclaimer).toMatch(/[ऀ-ॿ]/);
+    expect(result.draftNote).not.toContain('Draft note for');
+  });
+
+  it('defaults to English when language="en"', async () => {
+    const result = await mockProvider.summarize(
+      {
+        ...sampleApplication,
+        applicantName: 'Ramesh Kumar',
+      },
+      'en',
+    );
+
+    expect(result.summary).toContain('Ramesh Kumar');
     expect(result.disclaimer).toContain('DEMO MODE');
   });
 });

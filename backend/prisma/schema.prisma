@@ -245,7 +245,7 @@ model Decision {
 
   createdAt DateTime @default(now())
 
-  @@index([applicationId])
+  @@unique([applicationId])
 }
 
 model AuditLog {

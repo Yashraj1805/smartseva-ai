@@ -11,7 +11,27 @@ async function hash(plain: string) {
   return bcrypt.hash(plain, 10);
 }
 
+/**
+ * This script deletes every row in every table before inserting demo data.
+ * That is correct for a disposable demo/staging database but catastrophic
+ * if ever pointed at a real deployment, so it refuses to run against
+ * NODE_ENV=production unless the operator explicitly opts in.
+ */
+function assertSafeToReset() {
+  const nodeEnv = process.env.NODE_ENV ?? 'development';
+  const confirmed = process.env.SEED_CONFIRM === 'DELETE_ALL_DATA';
+  if (nodeEnv === 'production' && !confirmed) {
+    console.error(
+      'Refusing to run: NODE_ENV=production and this script deletes ALL existing data before seeding demo records.\n' +
+        'If this is intentionally a disposable demo/staging database, re-run with SEED_CONFIRM=DELETE_ALL_DATA set.',
+    );
+    process.exit(1);
+  }
+}
+
 async function main() {
+  assertSafeToReset();
+
   console.log('Seeding demo data (fictional names only, no real citizen data)...');
 
   await prisma.auditLog.deleteMany();

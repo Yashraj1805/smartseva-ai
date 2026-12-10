@@ -1,4 +1,4 @@
-import type { ApplicationSnapshot, DocumentSnapshot } from './types.js';
+import type { AILanguage, ApplicationSnapshot, DocumentSnapshot } from './types.js';
 
 /**
  * Prompt templates for Gemini. Kept separate from provider/business logic so
@@ -15,8 +15,15 @@ Rules you must always follow:
 - Clearly mark anything you are not certain about as a suggestion, not a fact.
 - If information is insufficient, say so instead of inventing details.`;
 
-export function summaryPrompt(application: ApplicationSnapshot): string {
+function languageRule(language: AILanguage): string {
+  return language === 'hi'
+    ? '- Write every natural-language string value (summary text, notes, observations, questions, suggestions) in Hindi using the Devanagari script. Keep JSON keys exactly as specified in English.'
+    : '- Write every natural-language string value in English.';
+}
+
+export function summaryPrompt(application: ApplicationSnapshot, language: AILanguage): string {
   return `${COMMON_RULES}
+${languageRule(language)}
 
 Application data:
 ${JSON.stringify(application, null, 2)}
@@ -30,8 +37,10 @@ export function documentCheckPrompt(
   application: ApplicationSnapshot,
   documents: DocumentSnapshot[],
   requiredDocumentTypes: string[],
+  language: AILanguage,
 ): string {
   return `${COMMON_RULES}
+${languageRule(language)}
 
 Application data:
 ${JSON.stringify(application, null, 2)}
@@ -47,8 +56,9 @@ Respond with JSON of shape:
 {"verifiedDocuments": string[], "missingDocuments": [{"type": string, "reason": string}], "suggestion": string, "disclaimer": string}`;
 }
 
-export function inconsistencyPrompt(application: ApplicationSnapshot): string {
+export function inconsistencyPrompt(application: ApplicationSnapshot, language: AILanguage): string {
   return `${COMMON_RULES}
+${languageRule(language)}
 
 Application data:
 ${JSON.stringify(application, null, 2)}
@@ -58,8 +68,9 @@ Respond with JSON of shape:
 {"findings": [{"field": string, "observation": string, "confidence": "low"|"medium"|"high"}], "requiresHumanVerification": true, "disclaimer": string}`;
 }
 
-export function reviewAssistPrompt(application: ApplicationSnapshot, documents: DocumentSnapshot[]): string {
+export function reviewAssistPrompt(application: ApplicationSnapshot, documents: DocumentSnapshot[], language: AILanguage): string {
   return `${COMMON_RULES}
+${languageRule(language)}
 
 Application data:
 ${JSON.stringify(application, null, 2)}
@@ -72,8 +83,9 @@ Respond with JSON of shape:
 {"reviewNote": string, "questionsForOfficer": string[], "suggestedPriority": "LOW"|"NORMAL"|"HIGH"|null, "disclaimer": string}`;
 }
 
-export function decisionDraftPrompt(application: ApplicationSnapshot, reviewNote?: string): string {
+export function decisionDraftPrompt(application: ApplicationSnapshot, reviewNote: string | undefined, language: AILanguage): string {
   return `${COMMON_RULES}
+${languageRule(language)}
 
 Application data:
 ${JSON.stringify(application, null, 2)}

@@ -36,6 +36,11 @@ export default async function applicationRoutes(fastify: FastifyInstance) {
       if (!officer || officer.role !== 'OFFICER' || !officer.active) {
         return reply.code(400).send({ error: 'invalid_input', message: 'assignedOfficerId must reference an active officer.' });
       }
+      if (officer.jurisdiction !== input.jurisdiction) {
+        return reply
+          .code(400)
+          .send({ error: 'invalid_input', message: 'assignedOfficerId must reference an officer in the same jurisdiction as the application.' });
+      }
     }
 
     const application = await createApplication(user, input);
@@ -72,6 +77,9 @@ export default async function applicationRoutes(fastify: FastifyInstance) {
     if (isReassigning && !(user.role === 'ADMIN' || user.role === 'SUPERVISOR')) {
       return reply.code(403).send({ error: 'forbidden', message: 'Only Admin or Supervisor can reassign an officer.' });
     }
+    if (isReassigning && !canViewApplication(user, existing)) {
+      return reply.code(403).send({ error: 'forbidden', message: 'You cannot reassign an application outside your jurisdiction.' });
+    }
     if (!isReassigning && !canActOnApplication(user, existing)) {
       return reply.code(403).send({ error: 'forbidden', message: 'You cannot edit this application.' });
     }
@@ -83,6 +91,11 @@ export default async function applicationRoutes(fastify: FastifyInstance) {
       const officer = await prisma.user.findUnique({ where: { id: parsed.data.assignedOfficerId } });
       if (!officer || officer.role !== 'OFFICER' || !officer.active) {
         return reply.code(400).send({ error: 'invalid_input', message: 'assignedOfficerId must reference an active officer.' });
+      }
+      if (officer.jurisdiction !== existing.jurisdiction) {
+        return reply
+          .code(400)
+          .send({ error: 'invalid_input', message: 'assignedOfficerId must reference an officer in the same jurisdiction as the application.' });
       }
     }
 

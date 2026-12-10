@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { requireRole } from '../../lib/rbac.js';
 import { recordSystemEvent } from '../../lib/audit.js';
@@ -39,29 +40,40 @@ export default async function officerRoutes(fastify: FastifyInstance) {
       }
 
       const passwordHash = await hashPassword(parsed.data.password);
-      const user = await prisma.$transaction(async (tx) => {
-        const created = await tx.user.create({
-          data: {
-            name: parsed.data.name,
-            email: parsed.data.email,
-            passwordHash,
-            role: parsed.data.role,
-            jurisdiction: parsed.data.jurisdiction,
-          },
+      try {
+        const user = await prisma.$transaction(async (tx) => {
+          const created = await tx.user.create({
+            data: {
+              name: parsed.data.name,
+              email: parsed.data.email,
+              passwordHash,
+              role: parsed.data.role,
+              jurisdiction: parsed.data.jurisdiction,
+            },
+          });
+          await recordSystemEvent(tx, {
+            userId: request.authUser!.id,
+            action: 'USER_CREATED',
+            entityType: 'User',
+            entityId: created.id,
+            newValue: `${created.name} <${created.email}> (${created.role})`,
+          });
+          return created;
         });
-        await recordSystemEvent(tx, {
-          userId: request.authUser!.id,
-          action: 'USER_CREATED',
-          entityType: 'User',
-          entityId: created.id,
-          newValue: `${created.name} <${created.email}> (${created.role})`,
-        });
-        return created;
-      });
 
-      return reply.code(201).send({
-        user: { id: user.id, name: user.name, email: user.email, role: user.role, jurisdiction: user.jurisdiction, active: user.active },
-      });
+        return reply.code(201).send({
+          user: { id: user.id, name: user.name, email: user.email, role: user.role, jurisdiction: user.jurisdiction, active: user.active },
+        });
+      } catch (err) {
+        // Authoritative guard against a second signup racing past the
+        // pre-check above: the DB's unique constraint on User.email is the
+        // real source of truth, so a concurrent duplicate becomes a clean
+        // 409 instead of an unhandled 500.
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          return reply.code(409).send({ error: 'conflict', message: 'A user with this email already exists.' });
+        }
+        throw err;
+      }
     },
   );
 

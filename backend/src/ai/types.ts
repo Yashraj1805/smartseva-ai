@@ -6,6 +6,8 @@
  * officer can approve, reject or change application status.
  */
 
+export type AILanguage = 'en' | 'hi';
+
 export interface ApplicationSnapshot {
   applicationNumber: string;
   applicantName: string;
@@ -73,13 +75,14 @@ export interface AIDecisionDraftResult {
 
 export interface AIProvider {
   readonly name: 'gemini' | 'mock';
-  summarize(application: ApplicationSnapshot): Promise<AISummaryResult>;
+  summarize(application: ApplicationSnapshot, language: AILanguage): Promise<AISummaryResult>;
   checkDocuments(
     application: ApplicationSnapshot,
     documents: DocumentSnapshot[],
     requiredDocumentTypes: string[],
+    language: AILanguage,
   ): Promise<AIDocumentCheckResult>;
-  detectInconsistencies(application: ApplicationSnapshot): Promise<AIInconsistencyResult>;
-  reviewAssist(application: ApplicationSnapshot, documents: DocumentSnapshot[]): Promise<AIReviewResult>;
-  draftDecision(application: ApplicationSnapshot, reviewNote?: string): Promise<AIDecisionDraftResult>;
+  detectInconsistencies(application: ApplicationSnapshot, language: AILanguage): Promise<AIInconsistencyResult>;
+  reviewAssist(application: ApplicationSnapshot, documents: DocumentSnapshot[], language: AILanguage): Promise<AIReviewResult>;
+  draftDecision(application: ApplicationSnapshot, reviewNote: string | undefined, language: AILanguage): Promise<AIDecisionDraftResult>;
 }
