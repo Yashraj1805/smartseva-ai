@@ -114,7 +114,7 @@ describe('decideApplication', () => {
 
     expect(result.application.status).toBe('APPROVED');
     expect(mocks.application.updateMany).toHaveBeenCalledWith({
-      where: { id: 'a1', status: { notIn: ['APPROVED', 'REJECTED'] } },
+      where: { id: 'a1', stage: 'FINAL_DECISION', status: { notIn: ['APPROVED', 'REJECTED'] } },
       data: { status: 'APPROVED', decidedAt: expect.any(Date), rejectReason: null },
     });
     expect(mocks.decision.create).toHaveBeenCalledWith({
@@ -141,6 +141,26 @@ describe('decideApplication', () => {
     await expect(decideApplication('officer-1', 'a1', 'APPROVED', undefined, false)).rejects.toBeInstanceOf(
       WorkflowError,
     );
+    expect(mocks.decision.create).not.toHaveBeenCalled();
+  });
+
+  it('raises a conflict (not a 500) and creates no Decision when the stage changed concurrently (e.g. a RETURN) between the read and the transactional write', async () => {
+    // The initial read sees FINAL_DECISION/PENDING, but between that read and
+    // this transaction running, a concurrent RETURN moved the application
+    // back to DOCUMENT_VERIFICATION. The conditional updateMany's `stage:
+    // 'FINAL_DECISION'` clause is what catches this - without it, the guard
+    // would only check status and incorrectly let a stale-stage decision
+    // through.
+    mocks.application.findUnique.mockResolvedValue({ id: 'a1', stage: 'FINAL_DECISION', status: 'PENDING' });
+    mocks.application.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(decideApplication('officer-1', 'a1', 'APPROVED', undefined, false)).rejects.toBeInstanceOf(
+      WorkflowError,
+    );
+    expect(mocks.application.updateMany).toHaveBeenCalledWith({
+      where: { id: 'a1', stage: 'FINAL_DECISION', status: { notIn: ['APPROVED', 'REJECTED'] } },
+      data: { status: 'APPROVED', decidedAt: expect.any(Date), rejectReason: null },
+    });
     expect(mocks.decision.create).not.toHaveBeenCalled();
   });
 });

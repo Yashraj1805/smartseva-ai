@@ -137,8 +137,13 @@ export async function decideApplication(
     // Conditional update guards against a second, concurrent decision
     // request racing past the pre-transaction read above: only one
     // concurrent transaction can match status: notIn [APPROVED, REJECTED].
+    // stage: 'FINAL_DECISION' additionally guards against a concurrent
+    // RETURN or stage transition moving the application away from Final
+    // Decision between the read above and this transaction running - without
+    // it, a decision could be recorded against a stage the application no
+    // longer has (e.g. after being returned to Document Verification).
     const guard = await tx.application.updateMany({
-      where: { id: applicationId, status: { notIn: ['APPROVED', 'REJECTED'] } },
+      where: { id: applicationId, stage: 'FINAL_DECISION', status: { notIn: ['APPROVED', 'REJECTED'] } },
       data: {
         status: outcome,
         decidedAt: new Date(),
