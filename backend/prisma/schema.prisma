@@ -1,0 +1,268 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  SUPERVISOR
+  OFFICER
+}
+
+enum ApplicationStage {
+  RECEIVED
+  DOCUMENT_VERIFICATION
+  REVIEW
+  FINAL_DECISION
+}
+
+enum ApplicationStatus {
+  PENDING
+  RETURNED
+  APPROVED
+  REJECTED
+}
+
+enum Priority {
+  LOW
+  NORMAL
+  HIGH
+}
+
+enum ApplicationPurpose {
+  SCHOLARSHIP
+  GOVERNMENT_SCHEME
+  EMPLOYMENT
+  COLLEGE_ADMISSION
+  COURT_PROCEEDING
+  OTHER
+}
+
+enum DocumentType {
+  AADHAAR
+  RESIDENCE_PROOF
+  INCOME_PROOF
+  AFFIDAVIT
+  PHOTO
+  OTHER
+}
+
+enum DocumentStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  MISSING
+}
+
+enum AISuggestionType {
+  SUMMARY
+  DOCUMENT_CHECK
+  INCONSISTENCY
+  REVIEW_ASSISTANCE
+  DECISION_DRAFT
+}
+
+enum DecisionOutcome {
+  APPROVED
+  REJECTED
+}
+
+enum HistoryAction {
+  APPLICATION_CREATED
+  APPLICATION_UPDATED
+  DOCUMENT_ADDED
+  DOCUMENT_VERIFIED
+  DOCUMENT_REJECTED
+  OFFICER_ASSIGNED
+  STAGE_CHANGED
+  AI_SUGGESTION_GENERATED
+  AI_SUGGESTION_REVIEWED
+  APPLICATION_RETURNED
+  APPLICATION_APPROVED
+  APPLICATION_REJECTED
+  CORRECTION_REQUESTED
+}
+
+enum AuditAction {
+  LOGIN
+  LOGIN_FAILED
+  LOGOUT
+  USER_CREATED
+  USER_UPDATED
+  APPLICATION_CREATED
+  APPLICATION_UPDATED
+  DOCUMENT_ADDED
+  DOCUMENT_VERIFIED
+  DOCUMENT_REJECTED
+  OFFICER_ASSIGNED
+  STAGE_CHANGED
+  AI_SUGGESTION_GENERATED
+  AI_SUGGESTION_REVIEWED
+  APPLICATION_RETURNED
+  APPLICATION_APPROVED
+  APPLICATION_REJECTED
+  CORRECTION_REQUESTED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role
+  jurisdiction String
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  createdApplications  Application[] @relation("CreatedBy")
+  assignedApplications Application[] @relation("AssignedOfficer")
+  verifiedDocuments     Document[]
+  historyEntries        ApplicationHistory[]
+  aiSuggestionsRequested AISuggestion[] @relation("RequestedBy")
+  aiSuggestionsReviewed  AISuggestion[] @relation("ReviewedBy")
+  decisions              Decision[]
+  auditLogs              AuditLog[]
+
+  @@index([role])
+}
+
+model WorkflowStage {
+  id                String           @id @default(uuid())
+  key               ApplicationStage @unique
+  nameEn            String
+  nameHi            String
+  order             Int
+  requiredDocuments DocumentType[]
+}
+
+model Application {
+  id                    String             @id @default(uuid())
+  applicationNumber     String             @unique
+  applicantName         String
+  fatherOrHusbandName   String
+  phone                 String
+  address               String
+  jurisdiction          String
+  purpose               ApplicationPurpose
+  occupation            String
+  declaredAnnualIncome  Decimal            @db.Decimal(12, 2)
+  familyMemberCount     Int                @default(1)
+  priority              Priority           @default(NORMAL)
+  stage                 ApplicationStage   @default(RECEIVED)
+  status                ApplicationStatus  @default(PENDING)
+  returnReason          String?
+  rejectReason          String?
+  submittedAt           DateTime           @default(now())
+  decidedAt             DateTime?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  createdById  String
+  createdBy    User   @relation("CreatedBy", fields: [createdById], references: [id])
+
+  assignedOfficerId String?
+  assignedOfficer   User?   @relation("AssignedOfficer", fields: [assignedOfficerId], references: [id])
+
+  documents    Document[]
+  history      ApplicationHistory[]
+  aiSuggestions AISuggestion[]
+  decisions     Decision[]
+  auditLogs     AuditLog[]
+
+  @@index([status])
+  @@index([stage])
+  @@index([assignedOfficerId])
+  @@index([jurisdiction])
+}
+
+model Document {
+  id            String         @id @default(uuid())
+  applicationId String
+  application   Application    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  type          DocumentType
+  fileName      String
+  status        DocumentStatus @default(PENDING)
+  remarks       String?
+  uploadedAt    DateTime       @default(now())
+
+  verifiedById String?
+  verifiedBy   User?   @relation(fields: [verifiedById], references: [id])
+  verifiedAt   DateTime?
+
+  @@index([applicationId])
+}
+
+model ApplicationHistory {
+  id            String        @id @default(uuid())
+  applicationId String
+  application   Application   @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User          @relation(fields: [userId], references: [id])
+  action        HistoryAction
+  previousValue String?
+  newValue      String?
+  reason        String?
+  createdAt     DateTime      @default(now())
+
+  @@index([applicationId, createdAt])
+}
+
+model AISuggestion {
+  id            String            @id @default(uuid())
+  applicationId String
+  application   Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  type          AISuggestionType
+  content       Json
+  isMock        Boolean           @default(false)
+
+  requestedById String
+  requestedBy   User   @relation("RequestedBy", fields: [requestedById], references: [id])
+
+  reviewedById String?
+  reviewedBy   User?   @relation("ReviewedBy", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([applicationId, type])
+}
+
+model Decision {
+  id            String           @id @default(uuid())
+  applicationId String
+  application   Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  outcome       DecisionOutcome
+  reason        String?
+  usedAiDraft   Boolean          @default(false)
+
+  decidedById String
+  decidedBy   User   @relation(fields: [decidedById], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([applicationId])
+}
+
+model AuditLog {
+  id            String      @id @default(uuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id])
+  action        AuditAction
+  entityType    String
+  entityId      String?
+  applicationId String?
+  application   Application? @relation(fields: [applicationId], references: [id])
+  previousValue String?
+  newValue      String?
+  reason        String?
+  createdAt     DateTime    @default(now())
+
+  @@index([entityType, entityId])
+  @@index([applicationId])
+  @@index([createdAt])
+}
