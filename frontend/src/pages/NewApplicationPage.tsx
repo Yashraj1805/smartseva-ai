@@ -35,20 +35,28 @@ export function NewApplicationPage() {
   const [error, setError] = useState<string | null>(null);
 
   const canAssign = user?.role === 'ADMIN' || user?.role === 'SUPERVISOR';
-
-  const { data: officers } = useQuery<{ users: UserRecord[] }>({
-    queryKey: ['officers-for-assignment'],
-    queryFn: async () => (await api.get('/api/users', { params: { role: 'OFFICER' } })).data,
-    enabled: canAssign,
-  });
+  // Only Admin may create an application outside their own jurisdiction; the
+  // backend enforces this too (403), so the field is locked here rather than
+  // letting a Supervisor/Officer type a value that will just be rejected.
+  const jurisdictionLocked = user?.role !== 'ADMIN';
 
   const {
     register,
     handleSubmit,
+    watch,
     formState: { isSubmitting, errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { jurisdiction: user?.jurisdiction, priority: 'NORMAL', familyMemberCount: 1 },
+  });
+
+  const jurisdictionValue = watch('jurisdiction');
+
+  const { data: officers } = useQuery<{ users: UserRecord[] }>({
+    queryKey: ['officers-for-assignment', jurisdictionValue],
+    queryFn: async () =>
+      (await api.get('/api/users', { params: { role: 'OFFICER', jurisdiction: jurisdictionValue || undefined } })).data,
+    enabled: canAssign,
   });
 
   const onSubmit = async (values: FormValues) => {
@@ -77,7 +85,7 @@ export function NewApplicationPage() {
             <input {...register('phone')} className="input" />
           </Field>
           <Field label={t('form.jurisdiction')} error={errors.jurisdiction}>
-            <input {...register('jurisdiction')} className="input" />
+            <input {...register('jurisdiction')} readOnly={jurisdictionLocked} className={`input ${jurisdictionLocked ? 'bg-slate-100 text-slate-600' : ''}`} />
           </Field>
           <Field label={t('form.address')} error={errors.address} full>
             <textarea {...register('address')} className="input" rows={2} />

@@ -17,8 +17,16 @@ export default async function officerRoutes(fastify: FastifyInstance) {
       if (!parsed.success) {
         return reply.code(400).send({ error: 'invalid_input', message: parsed.error.flatten().fieldErrors });
       }
+      const user = request.authUser!;
+      // A Supervisor's authority is scoped to their own jurisdiction
+      // everywhere else in this API (applications, assignment); force the
+      // same scope here instead of trusting a client-supplied jurisdiction
+      // filter, so a Supervisor cannot list every user in the system
+      // (including other jurisdictions' staff and Admin accounts) by simply
+      // omitting the filter.
+      const where = user.role === 'SUPERVISOR' ? { ...parsed.data, jurisdiction: user.jurisdiction } : { ...parsed.data };
       const users = await prisma.user.findMany({
-        where: { ...parsed.data },
+        where,
         orderBy: { name: 'asc' },
         select: { id: true, name: true, email: true, role: true, jurisdiction: true, active: true, createdAt: true },
       });

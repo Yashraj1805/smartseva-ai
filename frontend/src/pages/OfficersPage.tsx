@@ -63,7 +63,7 @@ export function OfficersPage() {
           >
             <input required placeholder={t('officers.name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input" />
             <input required type="email" placeholder={t('officers.email')} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input" />
-            <input required type="text" placeholder={t('officers.password')} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="input" />
+            <input required type="password" autoComplete="new-password" placeholder={t('officers.password')} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="input" />
             <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })} className="input">
               {(['OFFICER', 'SUPERVISOR', 'ADMIN'] as Role[]).map((r) => (
                 <option key={r} value={r}>

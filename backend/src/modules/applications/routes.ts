@@ -27,6 +27,17 @@ export default async function applicationRoutes(fastify: FastifyInstance) {
     const user = request.authUser!;
     const input = { ...parsed.data };
 
+    // Non-Admin users may only create applications within their own
+    // jurisdiction: Supervisor/Officer scope (list, view, act) is jurisdiction-
+    // or assignment-based everywhere else in this API, so letting them place
+    // a brand-new application into a jurisdiction they don't belong to would
+    // bypass that boundary at the one place it wasn't yet enforced.
+    if (user.role !== 'ADMIN' && input.jurisdiction !== user.jurisdiction) {
+      return reply
+        .code(403)
+        .send({ error: 'forbidden', message: 'You can only create applications within your own jurisdiction.' });
+    }
+
     // Only Admin/Supervisor may hand an application straight to another officer.
     // An Officer creating a record is auto-assigned to themselves.
     if (user.role === 'OFFICER') {
