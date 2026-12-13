@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '../lib/api';
+import { formatDateTime } from '../lib/format';
 import { Card, EmptyState, ErrorState, LoadingState, Pagination } from '../components/Common';
 
 interface AuditLogEntry {
@@ -53,11 +54,11 @@ export function AuditLogPage() {
               <tbody>
                 {data.items.map((entry) => (
                   <tr key={entry.id} className="border-b border-slate-100 last:border-0">
-                    <td className="px-4 py-3 text-slate-500">{new Date(entry.createdAt).toLocaleString()}</td>
+                    <td className="px-4 py-3 text-slate-500">{formatDateTime(entry.createdAt)}</td>
                     <td className="px-4 py-3 text-navy-800">
                       {entry.user.name} <span className="text-xs text-slate-400">({entry.user.role})</span>
                     </td>
-                    <td className="px-4 py-3 font-medium text-slate-700">{entry.action.replaceAll('_', ' ')}</td>
+                    <td className="px-4 py-3 font-medium text-slate-700">{t(`auditAction.${entry.action}`, { defaultValue: entry.action.replaceAll('_', ' ') })}</td>
                     <td className="px-4 py-3 text-slate-500">
                       {entry.entityType}
                       {entry.entityId ? ` #${entry.entityId.slice(0, 8)}` : ''}

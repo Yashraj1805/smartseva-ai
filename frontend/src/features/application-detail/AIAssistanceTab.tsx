@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, extractErrorMessage } from '../../lib/api';
+import { formatDateTime } from '../../lib/format';
 import type { AISuggestionRecord, ApplicationDetail } from '../../types';
 import { Card, EmptyState } from '../../components/Common';
 import { useState } from 'react';
@@ -67,9 +68,9 @@ function SuggestionContent({ type, content }: { type: AISuggestionRecord['type']
             <ul className="space-y-1">
               {content.findings?.map((f: any, i: number) => (
                 <li key={i} className="rounded-lg bg-slate-50 p-2 text-sm text-slate-700">
-                  <span className="font-medium">{f.field}</span>: {f.observation}{' '}
+                  <span className="font-medium">{t(`form.${f.field}`, { defaultValue: f.field })}</span>: {f.observation}{' '}
                   <span className="text-xs text-slate-500">
-                    ({t('ai.confidence')}: {f.confidence})
+                    ({t('ai.confidence')}: {t(`ai.confidenceLevel.${f.confidence}`, { defaultValue: f.confidence })})
                   </span>
                 </li>
               ))}
@@ -183,7 +184,7 @@ export function AIAssistanceTab({ application, canAct }: { application: Applicat
                   </span>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-500">
-                  <span>{new Date(s.createdAt).toLocaleString()}</span>
+                  <span>{formatDateTime(s.createdAt)}</span>
                   {s.reviewedAt ? (
                     <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-700">{t('ai.reviewed')}</span>
                   ) : canAct ? (

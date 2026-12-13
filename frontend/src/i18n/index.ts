@@ -17,6 +17,13 @@ i18n.use(initReactI18next).init({
   interpolation: { escapeValue: false },
 });
 
+// Keep <html lang> in step with the UI so screen readers pick the right voice
+// and the browser applies Devanagari line-breaking rules.
+document.documentElement.lang = i18n.language;
+i18n.on('languageChanged', (lng) => {
+  document.documentElement.lang = lng;
+});
+
 export function setLanguage(lang: 'en' | 'hi') {
   localStorage.setItem(LANGUAGE_KEY, lang);
   i18n.changeLanguage(lang);

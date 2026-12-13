@@ -1,5 +1,39 @@
 import { useTranslation } from 'react-i18next';
-import type { ApplicationStage, ApplicationStatus, DocumentStatus, Priority } from '../types';
+import type { ApplicationStage, ApplicationStatus, AttentionReason, DocumentStatus, Priority } from '../types';
+
+const ATTENTION_STYLES: Record<AttentionReason, string> = {
+  OVERDUE: 'bg-rose-600 text-white border-rose-600',
+  NEAR_DEADLINE: 'bg-amber-100 text-amber-900 border-amber-300',
+  HIGH_PRIORITY: 'bg-rose-50 text-rose-800 border-rose-200',
+  RETURNED: 'bg-orange-50 text-orange-800 border-orange-200',
+  READY_FOR_DECISION: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+};
+
+/** Why an application is in the "attend to these first" queue. */
+export function AttentionBadge({ reason }: { reason: AttentionReason }) {
+  const { t } = useTranslation();
+  return (
+    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${ATTENTION_STYLES[reason]}`}>
+      {t(`attention.${reason}`)}
+    </span>
+  );
+}
+
+/**
+ * Time against the service target, worded for the worker: days still left,
+ * or how far past the target the file already is.
+ */
+export function SlaChip({ slaDaysLeft, daysPending }: { slaDaysLeft: number; daysPending: number }) {
+  const { t } = useTranslation();
+  const tone =
+    slaDaysLeft < 0 ? 'text-rose-700' : slaDaysLeft <= 5 ? 'text-amber-800' : 'text-slate-600';
+  return (
+    <span className={`text-xs font-medium ${tone}`}>
+      {t('sla.daysPending', { count: daysPending })} ·{' '}
+      {slaDaysLeft < 0 ? t('sla.overdueBy', { count: -slaDaysLeft }) : t('sla.daysLeft', { count: slaDaysLeft })}
+    </span>
+  );
+}
 
 const STATUS_STYLES: Record<ApplicationStatus, string> = {
   PENDING: 'bg-amber-100 text-amber-800 border-amber-200',

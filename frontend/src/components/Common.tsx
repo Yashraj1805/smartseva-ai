@@ -37,7 +37,8 @@ export function StatTile({ label, value, tone = 'default' }: { label: string; va
   }[tone];
   return (
     <Card className="p-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
+      {/* No uppercase/letter-spacing: tracking breaks Devanagari conjuncts and matras. */}
+      <p className="text-xs font-medium leading-snug text-slate-500">{label}</p>
       <p className={`mt-1 text-2xl font-bold ${toneClass}`}>{value}</p>
     </Card>
   );

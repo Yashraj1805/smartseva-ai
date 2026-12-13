@@ -6,7 +6,10 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import type { ApplicationDetail } from '../types';
 import { Card, ErrorState, LoadingState } from '../components/Common';
-import { PriorityBadge, StageBadge, StatusBadge } from '../components/Badges';
+import { PriorityBadge, SlaChip, StageBadge, StatusBadge } from '../components/Badges';
+import { WorkflowStepper } from '../components/WorkflowStepper';
+import { daysSince, formatDate } from '../lib/format';
+import { SLA_DAYS } from '../lib/sla';
 import { OverviewTab } from '../features/application-detail/OverviewTab';
 import { DocumentsTab } from '../features/application-detail/DocumentsTab';
 import { AIAssistanceTab } from '../features/application-detail/AIAssistanceTab';
@@ -29,6 +32,8 @@ export function ApplicationDetailPage() {
   if (isError || !data) return <ErrorState message={t('detail.notFound')} onRetry={() => refetch()} />;
 
   const application = data.application;
+  const isOpen = application.status === 'PENDING' || application.status === 'RETURNED';
+  const daysPending = daysSince(application.submittedAt);
   const canAct = user?.role === 'ADMIN' || (user?.role === 'OFFICER' && application.assignedOfficer?.id === user.id);
 
   const tabs: { key: TabKey; label: string }[] = [
@@ -47,22 +52,35 @@ export function ApplicationDetailPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-navy-900">{application.applicantName}</h1>
-          <p className="text-sm text-slate-500">{application.applicationNumber}</p>
+          <p className="text-sm text-slate-500">
+            {application.applicationNumber} · {t('detail.submittedOn', { date: formatDate(application.submittedAt) })}
+          </p>
+          {isOpen && (
+            <div className="mt-1">
+              <SlaChip daysPending={daysPending} slaDaysLeft={SLA_DAYS - daysPending} />
+            </div>
+          )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <StageBadge stage={application.stage} />
           <StatusBadge status={application.status} />
           <PriorityBadge priority={application.priority} />
         </div>
       </div>
 
+      <Card className="px-3 py-4 md:px-6">
+        <WorkflowStepper stage={application.stage} status={application.status} />
+      </Card>
+
       <Card className="p-0">
-        <div className="flex border-b border-slate-200 px-2">
+        <div className="flex overflow-x-auto border-b border-slate-200 px-2" role="tablist">
           {tabs.map((tb) => (
             <button
               key={tb.key}
+              role="tab"
+              aria-selected={tab === tb.key}
               onClick={() => setTab(tb.key)}
-              className={`px-4 py-3 text-sm font-medium transition-colors ${
+              className={`shrink-0 whitespace-nowrap px-4 py-3 text-sm font-medium transition-colors ${
                 tab === tb.key ? 'border-b-2 border-navy-700 text-navy-800' : 'text-slate-500 hover:text-navy-700'
               }`}
             >

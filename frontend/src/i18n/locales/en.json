@@ -11,7 +11,9 @@
     "reports": "Reports & Analytics",
     "settings": "Settings",
     "auditLog": "Audit Log",
-    "logout": "Logout"
+    "logout": "Logout",
+    "more": "More",
+    "menu": "Main menu"
   },
   "login": {
     "heading": "Officer Login",
@@ -76,10 +78,48 @@
     "returned": "Returned",
     "needsAttention": "Needs Attention (10+ days pending)",
     "byStage": "Applications by Stage",
-    "priorityQueue": "Priority Queue",
+    "attentionQueue": "Attend to these first",
+    "attentionHint": "Ranked by the {{days}}-day service target, priority and status",
     "recentActivity": "Recent Activity",
-    "noPriority": "No high priority applications pending right now.",
-    "noActivity": "No recent activity yet."
+    "noAttention": "No open applications. All caught up!",
+    "noActivity": "No recent activity yet.",
+    "greeting": "Namaste, {{name}}",
+    "openFile": "Open"
+  },
+  "sla": {
+    "daysPending_one": "Pending {{count}} day",
+    "daysPending_other": "Pending {{count}} days",
+    "daysLeft_one": "{{count}} day left",
+    "daysLeft_other": "{{count}} days left",
+    "overdueBy_one": "{{count}} day over target",
+    "overdueBy_other": "{{count}} days over target"
+  },
+  "attention": {
+    "OVERDUE": "Overdue",
+    "NEAR_DEADLINE": "Due soon",
+    "HIGH_PRIORITY": "High priority",
+    "RETURNED": "Returned for correction",
+    "READY_FOR_DECISION": "Ready for decision"
+  },
+  "auditAction": {
+    "LOGIN": "Logged in",
+    "LOGIN_FAILED": "Login failed",
+    "LOGOUT": "Logged out",
+    "USER_CREATED": "Created user",
+    "USER_UPDATED": "Updated user",
+    "APPLICATION_CREATED": "Registered application",
+    "APPLICATION_UPDATED": "Updated application",
+    "DOCUMENT_ADDED": "Added document",
+    "DOCUMENT_VERIFIED": "Verified document",
+    "DOCUMENT_REJECTED": "Rejected document",
+    "OFFICER_ASSIGNED": "Assigned officer",
+    "STAGE_CHANGED": "Moved to next stage",
+    "AI_SUGGESTION_GENERATED": "Generated AI suggestion",
+    "AI_SUGGESTION_REVIEWED": "Reviewed AI suggestion",
+    "APPLICATION_RETURNED": "Returned for correction",
+    "APPLICATION_APPROVED": "Approved application",
+    "APPLICATION_REJECTED": "Rejected application",
+    "CORRECTION_REQUESTED": "Requested correction"
   },
   "applications": {
     "title": "Applications",
@@ -124,6 +164,9 @@
       "history": "History"
     },
     "applicantInfo": "Applicant Information",
+    "progress": "Progress",
+    "submittedOn": "Submitted {{date}}",
+    "currentStep": "Current step",
     "backToList": "Back to Applications",
     "returnReason": "Return Reason",
     "rejectReason": "Rejection Reason",
@@ -186,7 +229,8 @@
     "questionsForOfficer": "Questions to Investigate",
     "pointsInFavor": "Points in Favor",
     "pointsOfConcern": "Points of Concern",
-    "confidence": "Confidence"
+    "confidence": "Confidence",
+    "confidenceLevel": { "low": "low", "medium": "medium", "high": "high" }
   },
   "history": {
     "title": "Activity Timeline",

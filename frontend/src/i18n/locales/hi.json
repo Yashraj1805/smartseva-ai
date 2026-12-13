@@ -11,7 +11,9 @@
     "reports": "रिपोर्ट और विश्लेषण",
     "settings": "सेटिंग्स",
     "auditLog": "ऑडिट लॉग",
-    "logout": "लॉगआउट"
+    "logout": "लॉगआउट",
+    "more": "और",
+    "menu": "मुख्य मेनू"
   },
   "login": {
     "heading": "अधिकारी लॉगिन",
@@ -76,10 +78,45 @@
     "returned": "वापस किए गए",
     "needsAttention": "ध्यान आवश्यक (10+ दिन से लंबित)",
     "byStage": "चरण अनुसार आवेदन",
-    "priorityQueue": "प्राथमिकता सूची",
+    "attentionQueue": "पहले इन पर ध्यान दें",
+    "attentionHint": "{{days}} दिन की सेवा-समय सीमा, प्राथमिकता और स्थिति के आधार पर क्रम",
     "recentActivity": "हाल की गतिविधि",
-    "noPriority": "अभी कोई उच्च प्राथमिकता वाला आवेदन लंबित नहीं है।",
-    "noActivity": "अभी कोई हाल की गतिविधि नहीं है।"
+    "noAttention": "कोई खुला आवेदन नहीं है। सारा काम पूरा!",
+    "noActivity": "अभी कोई हाल की गतिविधि नहीं है।",
+    "greeting": "नमस्ते, {{name}}",
+    "openFile": "खोलें"
+  },
+  "sla": {
+    "daysPending": "{{count}} दिन से लंबित",
+    "daysLeft": "{{count}} दिन शेष",
+    "overdueBy": "सीमा से {{count}} दिन ऊपर"
+  },
+  "attention": {
+    "OVERDUE": "समय-सीमा पार",
+    "NEAR_DEADLINE": "समय-सीमा निकट",
+    "HIGH_PRIORITY": "उच्च प्राथमिकता",
+    "RETURNED": "सुधार हेतु लौटा",
+    "READY_FOR_DECISION": "निर्णय हेतु तैयार"
+  },
+  "auditAction": {
+    "LOGIN": "लॉगिन किया",
+    "LOGIN_FAILED": "लॉगिन विफल",
+    "LOGOUT": "लॉगआउट किया",
+    "USER_CREATED": "उपयोगकर्ता जोड़ा",
+    "USER_UPDATED": "उपयोगकर्ता अद्यतन किया",
+    "APPLICATION_CREATED": "आवेदन दर्ज किया",
+    "APPLICATION_UPDATED": "आवेदन अद्यतन किया",
+    "DOCUMENT_ADDED": "दस्तावेज़ जोड़ा",
+    "DOCUMENT_VERIFIED": "दस्तावेज़ सत्यापित किया",
+    "DOCUMENT_REJECTED": "दस्तावेज़ अस्वीकृत किया",
+    "OFFICER_ASSIGNED": "अधिकारी नियुक्त किया",
+    "STAGE_CHANGED": "चरण बदला",
+    "AI_SUGGESTION_GENERATED": "AI सुझाव बनाया",
+    "AI_SUGGESTION_REVIEWED": "AI सुझाव की समीक्षा की",
+    "APPLICATION_RETURNED": "सुधार हेतु वापस किया",
+    "APPLICATION_APPROVED": "आवेदन स्वीकृत किया",
+    "APPLICATION_REJECTED": "आवेदन अस्वीकृत किया",
+    "CORRECTION_REQUESTED": "सुधार का अनुरोध किया"
   },
   "applications": {
     "title": "आवेदन",
@@ -124,6 +161,9 @@
       "history": "इतिहास"
     },
     "applicantInfo": "आवेदक की जानकारी",
+    "progress": "कार्य प्रगति",
+    "submittedOn": "प्रस्तुत: {{date}}",
+    "currentStep": "वर्तमान चरण",
     "backToList": "आवेदन सूची पर वापस जाएँ",
     "returnReason": "वापसी का कारण",
     "rejectReason": "अस्वीकृति का कारण",
@@ -186,7 +226,8 @@
     "questionsForOfficer": "जाँच हेतु प्रश्न",
     "pointsInFavor": "पक्ष में बिंदु",
     "pointsOfConcern": "चिंता के बिंदु",
-    "confidence": "विश्वास स्तर"
+    "confidence": "विश्वास स्तर",
+    "confidenceLevel": { "low": "कम", "medium": "मध्यम", "high": "उच्च" }
   },
   "history": {
     "title": "गतिविधि समयरेखा",

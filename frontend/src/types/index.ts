@@ -11,6 +11,7 @@ export type ApplicationPurpose =
   | 'OTHER';
 export type DocumentType = 'AADHAAR' | 'RESIDENCE_PROOF' | 'INCOME_PROOF' | 'AFFIDAVIT' | 'PHOTO' | 'OTHER';
 export type DocumentStatus = 'PENDING' | 'VERIFIED' | 'REJECTED' | 'MISSING';
+export type AttentionReason = 'OVERDUE' | 'NEAR_DEADLINE' | 'HIGH_PRIORITY' | 'RETURNED' | 'READY_FOR_DECISION';
 
 export interface AuthUser {
   id: string;
@@ -110,15 +111,21 @@ export interface DashboardOverview {
   rejected: number;
   returned: number;
   needsAttention: number;
+  slaDays: number;
   byStage: Partial<Record<ApplicationStage, number>>;
-  priorityQueue: Array<{
+  attentionQueue: Array<{
     id: string;
     applicationNumber: string;
     applicantName: string;
     stage: ApplicationStage;
+    status: ApplicationStatus;
     priority: Priority;
     submittedAt: string;
     assignedOfficer: OfficerRef | null;
+    daysPending: number;
+    slaDaysLeft: number;
+    score: number;
+    reasons: AttentionReason[];
   }>;
   recentActivity: Array<{
     id: string;

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '../lib/api';
+import { formatDate } from '../lib/format';
 import type { ApplicationListItem, PaginatedResult } from '../types';
 import { Card, EmptyState, ErrorState, LoadingState, Pagination } from '../components/Common';
 import { PriorityBadge, StageBadge, StatusBadge } from '../components/Badges';
@@ -106,7 +107,30 @@ export function ApplicationsPage() {
         ) : data.items.length === 0 ? (
           <EmptyState message={t('common.noResults')} />
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Phones: one tappable card per file instead of a sideways-scrolling table. */}
+          <ul className="divide-y divide-slate-100 md:hidden">
+            {data.items.map((app) => (
+              <li key={app.id}>
+                <Link to={`/applications/${app.id}`} className="block px-4 py-3 active:bg-slate-50">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-medium text-navy-900">{app.applicantName}</p>
+                      <p className="text-xs text-slate-500">
+                        {app.applicationNumber} · {formatDate(app.submittedAt)}
+                      </p>
+                    </div>
+                    <PriorityBadge priority={app.priority} />
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <StageBadge stage={app.stage} />
+                    <StatusBadge status={app.status} />
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[800px] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
@@ -138,12 +162,13 @@ export function ApplicationsPage() {
                       <PriorityBadge priority={app.priority} />
                     </td>
                     <td className="px-4 py-3 text-slate-600">{app.assignedOfficer?.name ?? t('applications.unassigned')}</td>
-                    <td className="px-4 py-3 text-slate-500">{new Date(app.submittedAt).toLocaleDateString()}</td>
+                    <td className="px-4 py-3 text-slate-500">{formatDate(app.submittedAt)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          </>
         )}
         {data && <Pagination page={page} pageSize={PAGE_SIZE} total={data.total} onPageChange={setPage} />}
       </Card>

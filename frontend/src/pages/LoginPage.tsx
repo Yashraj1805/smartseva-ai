@@ -87,7 +87,7 @@ export function LoginPage() {
           </form>
 
           <div className="mt-6 rounded-lg bg-slate-50 p-3">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{t('login.demoCreds')}</p>
+            <p className="mb-2 text-xs font-semibold text-slate-500">{t('login.demoCreds')}</p>
             <ul className="space-y-1 text-xs text-slate-600">
               {DEMO_ACCOUNTS.map((acc) => (
                 <li key={acc.email}>

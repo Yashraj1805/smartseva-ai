@@ -4,11 +4,12 @@ import { useMutation } from '@tanstack/react-query';
 import { api, extractErrorMessage, workflowErrorTranslationKey } from '../../lib/api';
 import type { ApplicationDetail } from '../../types';
 import { Card } from '../../components/Common';
+import { formatDateTime, formatINR } from '../../lib/format';
 
 function InfoRow({ label, value }: { label: string; value: string | number }) {
   return (
     <div>
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="text-xs font-medium text-slate-500">{label}</p>
       <p className="text-sm text-slate-800">{value}</p>
     </div>
   );
@@ -76,7 +77,7 @@ export function OverviewTab({
           <InfoRow label={t('form.address')} value={application.address} />
           <InfoRow label={t('form.purpose')} value={t(`purpose.${application.purpose}`)} />
           <InfoRow label={t('form.occupation')} value={application.occupation} />
-          <InfoRow label={t('form.declaredAnnualIncome')} value={`Rs. ${application.declaredAnnualIncome}`} />
+          <InfoRow label={t('form.declaredAnnualIncome')} value={formatINR(application.declaredAnnualIncome)} />
           <InfoRow label={t('form.familyMemberCount')} value={application.familyMemberCount} />
           <InfoRow label={t('applications.assignedOfficer')} value={application.assignedOfficer?.name ?? t('applications.unassigned')} />
         </div>
@@ -84,21 +85,21 @@ export function OverviewTab({
 
       {application.returnReason && (
         <Card className="border-orange-200 bg-orange-50 p-3">
-          <p className="text-xs font-semibold uppercase text-orange-700">{t('detail.returnReason')}</p>
+          <p className="text-xs font-semibold text-orange-700">{t('detail.returnReason')}</p>
           <p className="text-sm text-orange-900">{application.returnReason}</p>
         </Card>
       )}
       {application.rejectReason && (
         <Card className="border-rose-200 bg-rose-50 p-3">
-          <p className="text-xs font-semibold uppercase text-rose-700">{t('detail.rejectReason')}</p>
+          <p className="text-xs font-semibold text-rose-700">{t('detail.rejectReason')}</p>
           <p className="text-sm text-rose-900">{application.rejectReason}</p>
         </Card>
       )}
       {application.decisions.length > 0 && (
         <Card className="p-3">
-          <p className="text-xs font-semibold uppercase text-slate-500">{t('detail.decisionBy')}</p>
+          <p className="text-xs font-semibold text-slate-500">{t('detail.decisionBy')}</p>
           <p className="text-sm text-slate-800">
-            {application.decisions[0].decidedBy.name} - {new Date(application.decisions[0].createdAt).toLocaleString()}
+            {application.decisions[0].decidedBy.name} - {formatDateTime(application.decisions[0].createdAt)}
           </p>
         </Card>
       )}
